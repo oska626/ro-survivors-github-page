@@ -148,7 +148,7 @@ export function connectStandaloneCoop({ url, mode, code = '', password, name, lo
       lastPong=Date.now();clearInterval(heartbeatTimer);
       heartbeatTimer=setInterval(()=>{
         if(closed||socket!==next)return;
-        if(Date.now()-lastPong>6500){next.close(4000,'retry');retry();}else raw({t:'ping'});
+        if(Date.now()-lastPong>30000){next.close(4000,'retry');retry();}else raw({t:'ping'});
       },1500);
     });
     next.addEventListener('message',event=>{

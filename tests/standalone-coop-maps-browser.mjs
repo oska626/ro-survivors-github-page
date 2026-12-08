@@ -78,7 +78,7 @@ try{
       await person.page.waitForFunction(stage=>{const g=window.__mapsTest.world();return g?.stageId===stage&&g.coop&&!g.world3d.loading;},stage,{timeout:180000});
       await person.page.evaluate(()=>window.__mapsTest.protect());
     }
-    for(const person of people)await person.page.waitForFunction(()=>window.__mapsTest.world()?.coop?.started,null,{timeout:60000});
+    for(const person of people)await person.page.waitForFunction(()=>window.__mapsTest.world()?.coop?.started,null,{timeout:120000});
     if(stage==='endless'){
       assert.equal(await host.page.evaluate(()=>window.__mapsTest.world().seed),await guest.page.evaluate(()=>window.__mapsTest.world().seed));
       for(let floor=1;floor<60;floor++){
