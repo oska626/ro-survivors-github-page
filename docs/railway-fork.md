@@ -23,43 +23,51 @@ so upstream releases do not replace this fork's website.
 After changing frontend files, run `python3 scripts/update-precache.py`, then
 `python3 scripts/check-deployment.py`, and include the updated `sw.js` in the commit.
 
-## Private co-op prototype
+## Private co-op
 
-Click **Co-op** in character selection or the fountain plaza. Create a party
-with a password, share the eight-character invitation code or link, and have
-up to three friends join with the same password. The host can start with two to
-four connected characters in the party. Both maps must finish loading before the countdown starts.
-Characters with a saved solo run must finish or discard it before joining co-op.
-Closing the party dialog leaves the party.
+Click **Co-op** in character selection, the plaza, or the persistent party button.
+Create a password party and share its eight-character invitation code. Two to
+four players can start. The host selects the map; each character must satisfy
+the original gearscore, previous-MVP, story and Job Level requirements. Finish
+or discard a saved solo run, including a suspended solo tower run, first.
 
-The prototype supports Prontera at normal speed. Each player uses their own
-local character. The native co-op controller shares enemies, damage, kills,
-experience and zeny, and offers individual skill choices and shared loot rolls.
-Stand near a downed teammate to revive them. The battle pauses while players
-choose skills or loot.
+The party can gather in Prontera town or the South Gate. Prontera party movement
+and chat use the private Railway connection. South Gate retains its existing
+fork-scoped social transport. Returning after battle keeps the password party
+until the host leaves. Once everyone returns, the host can select the next map.
 
-The host's browser runs the shared battle. Keep that tab open and visible.
-An unexpected disconnect reserves that player’s seat for 60 seconds and pauses
-every battle clock. The same open tab reconnects automatically, replays missed
-updates once and reconciles enemies and pickups with the host before continuing.
-Leaving intentionally or failing to reconnect ends the run for the party.
-Refreshing or closing a tab cannot restore its in-memory world. A Railway
-restart also ends active runs. Rewards and character progress use local saves.
+All 15 native battle entry points are available: the 12 map catalog entries,
+the sunken-ship story, Ms008's MVP challenge, and Endless Tower. Story players
+make their own dialogue and promotion choices; enemy deaths and final success
+are confirmed by the host. Tower parties start at floor one with a shared seed
+and the lowest floor limit unlocked by their characters. Each browser retains
+its own tower choices and receives the native floor points. Co-op does not write
+a solo tower replay checkpoint; same-tab reconnection is the recovery path.
 
-The same Railway service exposes `wss://ro-survivors-github-page-production.up.railway.app/coop/v1`.
-Its capability check is `/coop/healthz`. The gateway enforces password admission,
-four-player capacity, party isolation and host-only world updates. It relays the
-native battle protocol rather than calculating combat on the server.
+The host's browser runs the shared battle. Keep its tab open and visible.
+Only a host outage pauses all active players. A guest outage removes that
+player's combat avatar, reserves the seat for 60 seconds and lets everyone else
+continue, including when only the host remains. Reconnection catches up the
+guest's battle clock, confirmed rewards, enemies and pickups without stopping
+the other players. A guest leaving or failing to reconnect removes only that
+seat. A host leaving, failing to reconnect, or a Railway restart ends the run.
+Refreshing a tab cannot restore its in-memory co-op world.
 
-For development, run `npm ci`, then `npm run test:coop`. Browser tests require
-Chrome or `npx playwright install --with-deps chromium`. Custom fork deployments
-run unit tests and the two/four-browser co-op and reconnection tests before publishing Pages.
+The service exposes `wss://ro-survivors-github-page-production.up.railway.app/coop/v1`.
+`/coop/healthz` reports supported protocols, maps, capacity and reconnect behavior.
+Protocol three carries map admission, town gathering and individual guest
+recovery. Versions one and two remain compatible during deployment; all players
+in a party must use the same protocol version. Older version-two parties retain
+their original all-party pause behavior until everyone updates the game.
 
-The gateway keeps version-one two-player rooms compatible during a deployment.
-New clients use protocol version two on the same endpoint; all players in a
-party must use the same version. Resume credentials are random, held only in
-the open browser tab, and stored as hashes on the server. The replay journal is
-bounded to 4 MiB or 4,096 packets per room, is kept only in memory, and is never
-logged. If required history is unavailable the party ends rather than granting
-incomplete or duplicated rewards. Neither character saves nor account credentials
-are uploaded.
+Resume tokens are random and kept only in the open tab; the server indexes
+hashed tokens in process memory. Passwords are salted PBKDF2 hashes. The battle
+journal is bounded to 4 MiB and 12,000 packets per new party. No journal or
+password is logged. If a guest's required history is unavailable, only that
+seat is removed; the remaining party continues. Character saves and account
+credentials are never uploaded to this gateway.
+
+For development run `npm ci`, `npm test`, then the two browser tests:
+`node tests/standalone-coop-browser.mjs` and
+`node tests/standalone-coop-maps-browser.mjs`. Fork publication requires both
+browser suites before GitHub Pages deploys.

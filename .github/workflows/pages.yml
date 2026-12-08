@@ -32,7 +32,7 @@ jobs:
        github.ref == format('refs/heads/{0}', vars.RO_DEPLOY_BRANCH || 'published'))
     # Playwright 1.57.0 supports Ubuntu 24.04; ubuntu-latest can move ahead of it.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     outputs:
       deploy: ${{ steps.policy.outputs.deploy }}
       game_changed: ${{ steps.content.outputs.changed }}
@@ -99,12 +99,17 @@ jobs:
       - name: Verify two-to-four-player co-op and reconnection in the browser
         if: vars.RO_DEPLOY_BRANCH != '' && steps.content.outputs.changed == 'true'
         run: node tests/standalone-coop-browser.mjs
+      - name: Verify town and every co-op map in the browser
+        if: vars.RO_DEPLOY_BRANCH != '' && steps.content.outputs.changed == 'true'
+        run: node tests/standalone-coop-maps-browser.mjs
       - name: Upload co-op browser results
         if: vars.RO_DEPLOY_BRANCH != '' && !cancelled()
         uses: actions/upload-artifact@v5
         with:
           name: coop-results-${{ github.run_id }}
-          path: test-results/coop/
+          path: |
+            test-results/coop/
+            test-results/coop-maps/
           if-no-files-found: ignore
           retention-days: 7
       # Step-level skipping keeps Validate successful on docs-only PRs and forks;

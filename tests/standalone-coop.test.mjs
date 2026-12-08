@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
 import { createTownRoomService } from '../services/town-rooms/server.mjs';
 import { connectStandaloneCoop } from '../ro-survivors-frontend-2026-12-02/standalone-coop-client.js';
-import { coopEndpoint, coopLook, validCoopData } from '../ro-survivors-frontend-2026-12-02/standalone-coop-protocol.js';
+import { coopEndpoint, coopLook, validCoopData, COOP_STAGES } from '../ro-survivors-frontend-2026-12-02/standalone-coop-protocol.js';
 
 const look = { job:'swordsman', gender:'m', hair:1, hairColor:0, cloth:0, equip:{ weapon:1101 } };
 const delay = ms => new Promise(resolve => setTimeout(resolve,ms));
@@ -24,7 +24,7 @@ async function fixture(t, options = {}) {
       emit(type,...args) { if(type==='message'&&record.dropAcks&&JSON.parse(args[0]).t==='runAck')return true;return super.emit(type,...args); }
     }
     const world = { state:'playing', events:{onAnnounce(){},onGameOver(){record.ended++;}} };
-    const session = connectStandaloneCoop({ url, mode, name, code, password, look, Socket, reconnectDelay:50, ...clientOptions,
+    const session = connectStandaloneCoop({ url, mode, name, code, password, look, facts:{stages:COOP_STAGES,towerMax:60}, Socket, reconnectDelay:50, ...clientOptions,
       onStatus:value => record.statuses.push(value),
       onError:message => record.errors.push(message),
       onStart:() => { record.starts++; },
@@ -99,9 +99,9 @@ test('a forged guest victory cannot change the shared world and ends the invalid
   host.session.start(); await until(() => guest.starts === 1); await Promise.all([host.enter(),guest.enter()]);
   await until(() => host.welcome && guest.welcome);
   guest.session.sendData({k:'over',win:true});
-  await until(() => host.session.closed && guest.session.closed);
-  assert.equal(host.data.some(entry => entry.data.k === 'over'),false);
-  assert.equal(host.ended,1); assert.equal(guest.ended,1);
+  await until(()=>guest.session.closed&&host.session.members.length===1);
+  assert.equal(host.data.some(entry=>entry.data.k==='over'),false);
+  assert.equal(host.ended,0);assert.equal(guest.ended,1);assert.equal(host.session.closed,false);
 });
 
 test('separate private parties never receive each other\'s battle updates',async t => {
@@ -136,7 +136,7 @@ test('guest reconnection keeps the seat, replays missed rewards once, and restor
   const f=await fixture(t),[host,guest]=await startParty(f);
   host.session.sendData({k:'mobs',n:[[1,'poring',0,100,20,30,100]],u:[],d:[],g:[]});
   await until(()=>guest.data.length===1);await delay(120);
-  guest.sockets[0].terminate();await until(()=>host.world.standaloneConnectionPaused);
+  guest.sockets[0].terminate();await until(()=>host.session.members.some(member=>!member.connected));
   const before=guest.data.length;
   host.session.sendData({k:'got',kind:'meat',value:1});
   await until(()=>guest.sockets.length===2&&!guest.session.paused&&!host.session.paused);
@@ -144,7 +144,7 @@ test('guest reconnection keeps the seat, replays missed rewards once, and restor
   assert.equal(guest.world.state,'playing');assert.equal(guest.ended,0);
   assert.equal(guest.data.filter(packet=>packet.data.k==='got').length,1);
   assert.ok(guest.data.length>before);
-  assert.equal(host.world.standaloneConnectionPaused,false);
+  assert.ok(!host.world.standaloneConnectionPaused);
 });
 
 test('host reconnection restores all three guests without starting a second battle',async t=>{
@@ -161,7 +161,7 @@ test('resume credentials cannot be guessed or used in another private party',asy
   const socket=new WebSocket(f.url);t.after(()=>socket.terminate());
   await new Promise(resolve=>socket.once('open',resolve));
   const error=new Promise(resolve=>socket.once('message',data=>resolve(JSON.parse(data))));
-  socket.send(JSON.stringify({t:'resume',v:2,code:host.session.room.code,token:'A'.repeat(43)}));
+  socket.send(JSON.stringify({t:'resume',v:3,code:host.session.room.code,token:'A'.repeat(43)}));
   assert.equal((await error).code,'resume');await delay(30);
   assert.equal(host.session.closed,false);assert.equal(guest.session.closed,false);
 });
@@ -177,17 +177,17 @@ test('a seat stays reserved during a lobby disconnect and resumes before start',
 test('the grace deadline ends a battle when a player cannot reconnect',async t=>{
   const f=await fixture(t,{coopReconnectMs:120}),host=await f.player('create','Host'),guest=await f.player('join','Guest',host.session.room.code,'test-password',{reconnectDelay:500});
   host.session.start();await until(()=>guest.starts);await Promise.all([host.enter(),guest.enter()]);await until(()=>host.welcome&&guest.welcome);
-  guest.sockets[0].terminate();await until(()=>host.session.closed&&guest.session.closed);
-  assert.equal(host.ended,1);assert.equal(guest.ended,1);
+  guest.sockets[0].terminate();await until(()=>guest.session.closed&&host.session.members.length===1);
+  assert.equal(host.ended,0);assert.equal(guest.ended,1);assert.equal(host.session.closed,false);
 });
 
 test('an exhausted replay journal fails closed instead of silently losing rewards',async t=>{
   const f=await fixture(t,{coopJournalBytes:120}),host=await f.player('create','Host'),guest=await f.player('join','Guest',host.session.room.code,'test-password',{reconnectDelay:200});
   host.session.start();await until(()=>guest.starts);await Promise.all([host.enter(),guest.enter()]);await until(()=>host.welcome&&guest.welcome);
-  guest.sockets[0].terminate();await until(()=>host.session.paused);
+  guest.sockets[0].terminate();await until(()=>guest.session.paused);
   for(let i=0;i<5;i++)host.session.sendData({k:'got',kind:'meat',value:i});
-  await until(()=>host.session.closed&&guest.session.closed);
-  assert.equal(host.ended,1);assert.equal(guest.ended,1);
+  await until(()=>guest.session.closed&&host.session.members.length===1);
+  assert.equal(host.ended,0);assert.equal(guest.ended,1);
 });
 
 test('the gateway still supports existing version-one two-player clients during deployment',async t=>{
@@ -203,7 +203,7 @@ test('a battle entry lost before the server receives it is resent after reconnec
   const second=await f.player('join','Guest',host.session.room.code);
   host.session.start();await until(()=>second.starts);await host.enter();second.dropEnter=true;await second.enter();
   await delay(30);assert.equal(second.welcome,null);
-  second.sockets[0].terminate();await until(()=>host.session.paused);second.dropEnter=false;
+  second.sockets[0].terminate();await until(()=>second.session.paused);second.dropEnter=false;
   await until(()=>second.sockets.length===2&&second.welcome&&!host.session.paused&&!second.session.paused);
   assert.equal(second.starts,1);assert.equal(second.ended,0);
 });
@@ -212,7 +212,68 @@ test('a hit received by the server but missing its acknowledgement is not applie
   const f=await fixture(t),[host,guest]=await startParty(f);
   guest.dropAcks=true;guest.session.sendData({k:'hits',h:[[3,35]]});
   await until(()=>host.data.some(packet=>packet.data.k==='hits'));
-  guest.sockets[0].terminate();await until(()=>host.session.paused);
+  guest.sockets[0].terminate();await until(()=>guest.session.paused);
   await until(()=>guest.sockets.length===2&&!guest.session.paused&&!host.session.paused);
   assert.equal(host.data.filter(packet=>packet.data.k==='hits').length,1);
+});
+
+test('a guest outage does not pause the host or other guests, including a two-player party',async t=>{
+  const f=await fixture(t),[host,guest]=await startParty(f);
+  guest.sockets[0].terminate();await until(()=>guest.session.paused);
+  assert.equal(host.session.paused,false);
+  host.session.sendData({k:'me',x:100,y:20,f:0,hp:10,mhp:10});
+  await until(()=>guest.sockets.length===2&&!guest.session.paused);
+  assert.equal(host.session.closed,false);assert.equal(guest.session.me,2);
+});
+
+test('the host can recover while another guest remains offline',async t=>{
+  const f=await fixture(t),players=await startParty(f,4),[host,guest]=players;
+  guest.sockets[0].terminate();await until(()=>guest.session.paused);
+  host.sockets[0].terminate();await until(()=>players.slice(2).every(p=>p.session.paused));
+  await until(()=>host.sockets.length===2&&players.slice(2).every(p=>!p.session.paused));
+  await until(()=>players.every(p=>!p.session.paused));
+  assert.ok(players.every(p=>p.ended===0));
+});
+
+test('version-two clients retain their existing all-party pause during a rolling deployment',async t=>{
+  const f=await fixture(t),host=await f.player('create','Old host','','test-password',{version:2}),guest=await f.player('join','Old guest',host.session.room.code,'test-password',{version:2});
+  host.session.start();await until(()=>guest.starts);await Promise.all([host.enter(),guest.enter()]);await until(()=>host.welcome&&guest.welcome);
+  guest.sockets[0].terminate();await until(()=>host.session.paused);
+  await until(()=>guest.sockets.length===2&&!host.session.paused&&!guest.session.paused);
+});
+
+test('map selection checks every character and never falls back silently to Prontera',async t=>{
+  const f=await fixture(t),host=await f.player('create','Host'),guest=await f.player('join','Guest',host.session.room.code,'test-password',{facts:{stages:['prontera'],towerMax:0}});
+  host.session.start('pyramid');await until(()=>host.errors.length);assert.match(host.errors.at(-1),/Every player must unlock/);
+  assert.equal(host.starts,0);assert.equal(guest.starts,0);
+  guest.session.character(look,{stages:COOP_STAGES,towerMax:60});await until(()=>host.session.members.find(m=>m.mid===2).stages.includes('pyramid'));
+  host.session.start('pyramid');await until(()=>guest.starts);
+  assert.equal(host.session.room.stage,'pyramid');assert.equal(guest.session.room.stage,'pyramid');
+});
+
+test('tower parties use one seed and the lowest unlocked floor limit',async t=>{
+  const f=await fixture(t),host=await f.player('create','Host'),guest=await f.player('join','Guest',host.session.room.code,'test-password',{facts:{stages:COOP_STAGES,towerMax:30}});
+  host.session.start('endless');await until(()=>guest.starts);
+  assert.equal(host.session.room.towerMax,30);assert.equal(guest.session.room.seed,host.session.room.seed);
+});
+
+test('party members can gather and move privately in town without closing their party',async t=>{
+  const f=await fixture(t),host=await f.player('create','Host'),guest=await f.player('join','Guest',host.session.room.code),other=await f.player('create','Other party');
+  const h={joins:[],moves:[]},g={joins:[],moves:[]},o={joins:[],moves:[]};
+  const handlers=record=>({status(){},welcome(){},join:m=>record.joins.push(m),leave(){},moves:m=>record.moves.push(m),chat(){}});
+  host.session.attachTown(()=>({x:10,y:20,f:0}),handlers(h));guest.session.attachTown(()=>({x:11,y:20,f:0}),handlers(g));other.session.attachTown(()=>({x:12,y:20,f:0}),handlers(o));
+  await until(()=>h.joins.length===1);guest.session.sendTown({t:'townMove',x:30,y:40,f:1});await until(()=>h.moves.length===1);
+  assert.deepEqual(h.moves[0],[[2,30,40,1]]);assert.equal(o.moves.length,0);
+  guest.session.detachTown();assert.equal(guest.session.closed,false);
+});
+
+test('returning after a battle preserves the party and allows another map with fresh sequence numbers',async t=>{
+  const f=await fixture(t),[host,guest]=await startParty(f);
+  host.session.sendData({k:'over',win:false});await until(()=>host.session.room.phase==='finished'&&guest.session.room.phase==='finished');
+  host.session.detach();guest.session.detach();await until(()=>host.session.room.phase==='waiting'&&guest.session.room.phase==='waiting');
+  assert.equal(host.session.closed,false);assert.equal(guest.session.closed,false);assert.equal(host.session.members.length,2);
+  host.session.start('payon');await until(()=>host.starts===2&&guest.starts===2);
+  host.welcome=guest.welcome=null;await Promise.all([host.enter(),guest.enter()]);await until(()=>host.welcome&&guest.welcome);
+  host.session.sendData({k:'me',x:10,y:20,f:0,hp:10,mhp:10});await until(()=>guest.data.some(packet=>packet.data.k==='me'));
+  assert.equal(host.session.room.stage,'payon');
 });

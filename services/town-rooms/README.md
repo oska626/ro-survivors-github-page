@@ -1,15 +1,17 @@
 # Player-created town rooms
 
-This service also hosts the private two-to-four-player co-op prototype at `/coop/v1`.
-`/coop/healthz` reports its supported stage and player count. Co-op uses separate
-password-protected parties and server-assigned participant IDs. The host browser
-simulates combat; the gateway checks packet size, rate, party membership and
-host authority before forwarding updates. Rooms, password hashes, resume credentials and a bounded replay journal remain
-in memory. Unexpected co-op disconnects pause the party and reserve the seat
-for 60 seconds. Automatic same-tab reconnection restores the world before
-continuing; an intentional leave, expired reservation or server restart ends
-the run. Town chat rooms retain their existing disconnect behavior.
-See [this fork's setup](../../docs/railway-fork.md#private-co-op-prototype).
+This service also hosts private two-to-four-player co-op at `/coop/v1`.
+`/coop/healthz` reports all supported battle entries and reconnect behavior.
+The gateway enforces passwords, server-assigned IDs, party isolation, map
+admission, bounded packet rates and host authority. The host simulates combat.
+
+New parties use protocol three. Guests have a 60-second recovery seat while
+others continue; only host outages pause the active party. Guest departure or
+expiry removes only that seat. A host departure, expiry or server restart ends
+the run. Parties can gather privately in Prontera and stay together between
+maps. Rooms, password hashes, resume tokens and bounded replay journals remain
+in memory. The existing town-chat-room disconnect behavior is unchanged.
+See [this fork's setup](../../docs/railway-fork.md#private-co-op).
 
 The existing Supabase connection continues to carry plaza movement, general chat
 and encrypted whispers. This small service enforces player-created room

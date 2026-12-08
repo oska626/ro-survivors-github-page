@@ -132,6 +132,8 @@ try {
     await person.page.locator('#lobby-ui:not(.hidden)').waitFor({timeout:30000});
     await person.page.locator('#lobby-coop').click();
   }
+  await host.page.locator('#coop-leave').click();
+  await guest.page.locator('#coop-setup:not([hidden])').waitFor();
   await host.page.locator('#coop-password').fill('second-test-password');
   await host.page.locator('#coop-connect').click();
   await host.page.locator('#coop-party:not([hidden])').waitFor();
@@ -171,27 +173,33 @@ try {
     g.damageEnemy(g.enemies.find(enemy=>enemy.nid===id),35,{final:true,bossTaken:true,part:'reconnect test'});
     g.coop.sendHits();window.__coopNetwork.socket.close(4000,'test_outage');
   },target);
-  for(const person of players)await person.page.waitForFunction(()=>window.__coopTest.world()?.standaloneConnectionPaused,null,{timeout:15000});
+  await guest.page.waitForFunction(()=>window.__coopTest.world()?.standaloneConnectionPaused,null,{timeout:15000});
+  for(const person of [host,third,fourth])assert.equal(await person.page.evaluate(()=>!!window.__coopTest.world().standaloneConnectionPaused),false);
   assert.equal(await guest.page.locator('#coop-connection').isVisible(),true);
-  const frozen=await Promise.all(players.map(person=>person.page.evaluate(()=>window.__coopTest.world().time)));
+  const clocks=await Promise.all(players.map(person=>person.page.evaluate(()=>window.__coopTest.world().time)));
   await new Promise(resolve=>setTimeout(resolve,700));
-  assert.deepEqual(await Promise.all(players.map(person=>person.page.evaluate(()=>window.__coopTest.world().time))),frozen,'all battle clocks must stop during a network outage');
+  const continued=await Promise.all(players.map(person=>person.page.evaluate(()=>window.__coopTest.world().time)));
+  assert.equal(continued[1],clocks[1],'only the offline player clock pauses');
+  for(const index of [0,2,3])assert.ok(continued[index]>clocks[index]+.1,'remaining players must keep playing');
   await guest.page.screenshot({path:fileURLToPath(new URL('reconnecting-mobile.png',output))});
   await guest.page.evaluate(()=>{window.__coopNetwork.offline=false;});
   for(const person of players)await person.page.waitForFunction(()=>{const g=window.__coopTest.world();return !g.standaloneConnectionPaused&&g.coop.players()===4;},null,{timeout:45000});
+  const resumedTimes=await Promise.all(players.map(person=>person.page.evaluate(()=>window.__coopTest.world().time)));
+  assert.ok(Math.max(...resumedTimes)-Math.min(...resumedTimes)<1,'resumed clocks must catch up with the host');
   const hp=await host.page.evaluate(()=>window.__coopTest.world().__coopTarget.hp);
   assert.equal(hp,4965,'an unacknowledged hit must be applied once after reconnect');
   for(const person of players.slice(1))await person.page.waitForFunction(({id,hp})=>window.__coopTest.world().enemies.some(enemy=>enemy.nid===id&&enemy.hp===hp),{id:target,hp},{timeout:15000});
   assert.equal(await guest.page.locator('#coop-connection').isVisible(),false);
   assert.equal(await guest.page.evaluate(()=>{const g=window.__coopTest.world();return g.coop===g.__originalCoop;}),true);
-  checked('guest reconnect pauses all clocks and resends pending damage exactly once');
+  checked('a guest outage leaves the other three battle clocks running and resends damage once');
   // Restore an unconfirmed local death from the host, retaining the character.
   await third.page.evaluate(id=>{
     const g=window.__coopTest.world();g.__beforeReconnectKills=g.kills;g.standaloneConnectionPaused=true;window.__coopNetwork.offline=true;
     g.damageEnemy(g.enemies.find(enemy=>enemy.nid===id),10000,{final:true,bossTaken:true,part:'unconfirmed kill'});
     window.__coopNetwork.socket.close(4000,'test_outage');
   },target);
-  await host.page.waitForFunction(()=>window.__coopTest.world().standaloneConnectionPaused,null,{timeout:15000});
+  await third.page.waitForFunction(()=>window.__coopTest.world().standaloneConnectionPaused,null,{timeout:15000});
+  assert.equal(await host.page.evaluate(()=>!!window.__coopTest.world().standaloneConnectionPaused),false);
   assert.equal(await host.page.evaluate(()=>window.__coopTest.world().__coopTarget.hp),4965);
   await third.page.evaluate(()=>{window.__coopNetwork.offline=false;});
   for(const person of players)await person.page.waitForFunction(()=>!window.__coopTest.world().standaloneConnectionPaused,null,{timeout:45000});
@@ -207,10 +215,14 @@ try {
   assert.deepEqual(restored,states);
   checked('host reconnect retains all four local characters and their battle state');
   await host.page.screenshot({path:fileURLToPath(new URL('four-player-restored.png',output))});
+  await third.page.evaluate(()=>window.__coopTest.world().coop.standaloneSession.abandon());
+  await host.page.waitForFunction(()=>window.__coopTest.world().coop.players()===3,null,{timeout:15000});
+  assert.equal(await host.page.evaluate(()=>window.__coopTest.world().state),'playing');
+  checked('an intentional guest leave also lets the remaining players continue');
   await host.page.evaluate(()=>window.__coopTest.world().coop.standaloneSession.abandon());
   for(const person of players.slice(1))await person.page.waitForFunction(()=>window.__coopTest.world()?.state==='over',null,{timeout:15000});
   await host.context.close();await third.context.close();await fourth.context.close();
-  checked('explicitly leaving the party ends the shared run');
+  checked('the host leaving ends the shared run');
   await guest.page.evaluate(() => window.__coopTest.close());
   await guest.page.evaluate(async id => {const t=window.__coopTest;t.hideLobby();t.hideGameover();await t.start(t.get(id),undefined,{...t.defaultDifficulty,pace:1},'prontera');},guest.id);
   await guest.page.waitForFunction(() => {const g=window.__coopTest.world();return g&&!g.world3d.loading;},null,{timeout:60000});

@@ -26,3 +26,9 @@
 #coop-connection[hidden] { display:none; }
 #coop-connection button { flex-shrink:0; }
 @media(max-width:480px) { #coop-connection{padding:10px;align-items:flex-start;flex-direction:column} }
+.coop-map-label { display:grid;gap:6px;text-align:left;font-weight:700; }
+#coop-stage { width:100%;min-height:42px;padding:8px;border:1px solid #8999b2;border-radius:5px;font:inherit; }
+#coop-map-status { font-size:12px;line-height:1.5; }
+.coop-town-actions { display:flex;gap:8px;justify-content:center;margin:14px 0; }
+#coop-party-open { position:fixed;bottom:max(14px,env(safe-area-inset-bottom));right:14px;z-index:1450; }
+#coop-party-open[hidden] { display:none; }

@@ -6,6 +6,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { createWhisperIdentity } from '../../ro-survivors-frontend-2026-12-02/standalone-town-whisper.js';
 import { cleanText, validPeerId, validWhisperKey } from '../../ro-survivors-frontend-2026-12-02/standalone-town-protocol.js';
 import { createCoopGateway } from './coop.mjs';
+import { COOP_VERSION, COOP_STAGES } from '../../ro-survivors-frontend-2026-12-02/standalone-coop-protocol.js';
 
 const pbkdf2 = promisify(derive);
 const AUTH_SCOPE = 'ro-town-rooms-auth-v1:';
@@ -196,7 +197,7 @@ export async function createTownRoomService(options = {}) {
   }
   const server=createServer((request,response)=>{
     if(request.method==='GET'&&request.url?.split('?')[0]==='/coop/healthz'){
-      response.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});response.end('{"ok":true,"version":2,"stage":"prontera","players":4,"reconnectSeconds":60,"supportedProtocols":[1,2]}');return;
+      response.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});response.end(JSON.stringify({ok:true,version:COOP_VERSION,stage:'prontera',stages:COOP_STAGES,players:4,reconnectSeconds:60,reconnectPause:'host-only',supportedProtocols:[1,2,3]}));return;
     }
     if(request.method==='GET'&&request.url?.split('?')[0]==='/town-rooms/healthz'){
       response.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});response.end('{"ok":true}');
