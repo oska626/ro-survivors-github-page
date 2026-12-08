@@ -63,7 +63,7 @@ export function connectStandaloneCoop({ url, mode, code = '', password, name, lo
     started=true;room=next;onStart(session);
   };
   const welcome = () => {
-    handlers?.welcome(me,room.host,room.members.filter(member=>member.mid!==me));
+    if(!world?.coop?.me)handlers?.welcome(me,room.host,room.members.filter(member=>member.mid!==me));
     handlers?.status('online');
   };
   const barrier = async (value, type) => {
@@ -141,7 +141,7 @@ export function connectStandaloneCoop({ url, mode, code = '', password, name, lo
       if(value.t==='resumeWelcome'){
         const parsed=parseCoopRoom(value.room);
         if(!parsed||parsed.code!==room.code||value.me!==me)return;
-        room=parsed;authenticated=true;retryCount=0;
+        room=parsed;authenticated=true;retryCount=0;entered=value.entered===true;
         for(const [seq,packet] of pending)if(seq<=value.received){outBytes-=JSON.stringify(packet).length;pending.delete(seq);}
         flush();send({t:'syncJoin'});
         if(!started)begin(room);

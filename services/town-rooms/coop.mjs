@@ -222,16 +222,18 @@ export function createCoopGateway(options = {}) {
     throw new CoopError('message');
   }
   wss.on('connection',(ws,request) => {
-    const connection = {ws,ip:request.socket.remoteAddress,peer:null,joining:false,alive:true,queue:0,chain:Promise.resolve(),terminal:false};
+    const connection = {ws,ip:request.socket.remoteAddress,peer:null,joining:false,alive:true,queue:0,queueBytes:0,chain:Promise.resolve(),terminal:false};
     connections.add(connection);
     connection.authTimer = setTimeout(() => ws.close(4003,'join_timeout'),20000); connection.authTimer.unref();
     ws.on('pong',() => { connection.alive = true; }); ws.on('error',() => {});
     ws.on('message',(data,binary) => {
-      if (++connection.queue > 128) { connection.terminal = true; return ws.close(1008,'too_many_requests'); }
+      connection.queueBytes+=data.length;
+      const limit=connection.peer?.mid===1&&connection.peer.room?.sync==='refresh'?2097152:262144;
+      if (++connection.queue > 128 || connection.queueBytes > limit) { connection.terminal = true; return ws.close(1008,'too_many_requests'); }
       connection.chain = connection.chain.then(() => receive(connection,data,binary)).catch(error => {
         const code = error instanceof CoopError ? error.message : 'server'; sendSocket(ws,{t:'error',code});
         if (['packet','rate','resume'].includes(code)) { connection.terminal = true; ws.close(1008,code); }
-      }).finally(() => { connection.queue--; });
+      }).finally(() => { connection.queue--; connection.queueBytes-=data.length; });
     });
     ws.on('close',() => { clearTimeout(connection.authTimer); connections.delete(connection); disconnect(connection); });
   });

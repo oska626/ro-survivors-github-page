@@ -18,7 +18,11 @@ async function fixture(t, options = {}) {
   t.after(async () => { for (const session of sessions) session.close(); await service.close(); });
   async function player(mode,name,code = '',password = 'test-password', clientOptions = {}) {
     const record = { errors:[], data:[], joins:[], sockets:[], statuses:[], welcome:null, starts:0, ended:0 };
-    class Socket extends WebSocket { constructor(url) { super(url); record.sockets.push(this); } }
+    class Socket extends WebSocket {
+      constructor(url) { super(url); record.sockets.push(this); }
+      send(value,...args) { if(record.dropEnter&&JSON.parse(value).t==='runEnter')return;return super.send(value,...args); }
+      emit(type,...args) { if(type==='message'&&record.dropAcks&&JSON.parse(args[0]).t==='runAck')return true;return super.emit(type,...args); }
+    }
     const world = { state:'playing', events:{onAnnounce(){},onGameOver(){record.ended++;}} };
     const session = connectStandaloneCoop({ url, mode, name, code, password, look, Socket, reconnectDelay:50, ...clientOptions,
       onStatus:value => record.statuses.push(value),
@@ -192,4 +196,23 @@ test('the gateway still supports existing version-one two-player clients during 
   host.session.start();await until(()=>guest.starts);await Promise.all([host.enter(),guest.enter()]);await until(()=>host.welcome&&guest.welcome);
   host.session.sendData({k:'me',x:50,y:25,f:0,hp:10,mhp:10});await until(()=>guest.data.length===1);
   guest.sockets[0].terminate();await until(()=>host.session.closed&&guest.session.closed);
+});
+
+test('a battle entry lost before the server receives it is resent after reconnect',async t=>{
+  const f=await fixture(t),host=await f.player('create','Host');
+  const second=await f.player('join','Guest',host.session.room.code);
+  host.session.start();await until(()=>second.starts);await host.enter();second.dropEnter=true;await second.enter();
+  await delay(30);assert.equal(second.welcome,null);
+  second.sockets[0].terminate();await until(()=>host.session.paused);second.dropEnter=false;
+  await until(()=>second.sockets.length===2&&second.welcome&&!host.session.paused&&!second.session.paused);
+  assert.equal(second.starts,1);assert.equal(second.ended,0);
+});
+
+test('a hit received by the server but missing its acknowledgement is not applied twice',async t=>{
+  const f=await fixture(t),[host,guest]=await startParty(f);
+  guest.dropAcks=true;guest.session.sendData({k:'hits',h:[[3,35]]});
+  await until(()=>host.data.some(packet=>packet.data.k==='hits'));
+  guest.sockets[0].terminate();await until(()=>host.session.paused);
+  await until(()=>guest.sockets.length===2&&!guest.session.paused&&!host.session.paused);
+  assert.equal(host.data.filter(packet=>packet.data.k==='hits').length,1);
 });
