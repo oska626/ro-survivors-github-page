@@ -15,6 +15,7 @@ jobs:
   sync:
     if: >-
       github.event.repository.fork == true &&
+      (vars.RO_DEPLOY_BRANCH == '' || vars.RO_DEPLOY_BRANCH == 'published') &&
       (github.event_name == 'workflow_dispatch' ||
        github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: ubuntu-24.04

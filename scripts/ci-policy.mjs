@@ -27,10 +27,10 @@ export function pullRequestFiles(cwd = process.cwd()) {
   }
 }
 
-export function ciPolicy({ repository, eventName, ref, defaultBranch = "main", skipFullTests = false, changedFiles = null, gameChanged = null }) {
+export function ciPolicy({ repository, eventName, ref, defaultBranch = "main", publicationBranch = "", skipFullTests = false, changedFiles = null, gameChanged = null }) {
   const upstream = repository.toLowerCase() === UPSTREAM_REPOSITORY.toLowerCase();
   const defaultRef = ref === `refs/heads/${defaultBranch}`;
-  const publicationRef = upstream ? defaultRef : ref === "refs/heads/published";
+  const publicationRef = upstream ? defaultRef : ref === `refs/heads/${publicationBranch || "published"}`;
   const eligible = eventName === "pull_request" || eventName === "workflow_dispatch"
     || (eventName === "push" && (defaultRef || publicationRef));
   const fastDeployment = eventName === "workflow_dispatch" && defaultRef && skipFullTests === true;
@@ -50,6 +50,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     eventName: process.env.RO_CI_EVENT_NAME ?? "",
     ref: process.env.RO_CI_REF ?? "",
     defaultBranch: process.env.RO_CI_DEFAULT_BRANCH ?? "main",
+    publicationBranch: process.env.RO_CI_DEPLOY_BRANCH ?? "",
     skipFullTests: process.env.RO_CI_SKIP_FULL_TESTS === "true",
     changedFiles: process.env.RO_CI_EVENT_NAME === "pull_request" ? pullRequestFiles() : null,
     gameChanged: process.env.RO_CI_GAME_CHANGED === "true" ? true : process.env.RO_CI_GAME_CHANGED === "false" ? false : null,

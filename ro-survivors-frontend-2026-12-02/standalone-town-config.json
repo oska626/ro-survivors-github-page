@@ -1,6 +1,6 @@
 {
   "supabaseUrl": "https://supabase.xaidating.com",
   "publishableKey": "sb_publishable_GipzhP-6N6as-mxHtWwe29_kuYPg_rf",
-  "room": "ro-survivors-south-gate-v1",
-  "roomsUrl": "wss://supabase.xaidating.com/town-rooms/v1"
+  "room": "oska626-ro-survivors-south-gate-v1",
+  "roomsUrl": "wss://ro-survivors-github-page-production.up.railway.app/town-rooms/v1"
 }

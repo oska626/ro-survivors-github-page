@@ -156,6 +156,33 @@ test("downstream main only checks while published deploys without a default-bran
   }
 });
 
+test("a customized fork publishes its chosen branch while upstream releases and other branches stay protected",()=>{
+  const input={repository:"a/customized-fork",publicationBranch:"main"};
+  for(const eventName of ["push","workflow_dispatch"]){
+    assert.deepEqual(ciPolicy({...input,eventName,ref:"refs/heads/main"}),{fullTests:false,deploy:true});
+    for(const ref of ["refs/heads/published","refs/heads/feature"]){
+      assert.equal(ciPolicy({...input,eventName,ref}).deploy,false);
+    }
+    for(const gameChanged of [false,null]){
+      assert.equal(ciPolicy({...input,eventName,ref:"refs/heads/main",gameChanged}).deploy,false);
+    }
+  }
+  assert.equal(ciPolicy({...input,eventName:"pull_request",ref:"refs/pull/2/merge"}).deploy,false);
+  assert.deepEqual(ciPolicy({...input,repository:UPSTREAM_REPOSITORY,eventName:"push",ref:"refs/heads/main"}),{fullTests:true,deploy:false});
+});
+
+test("the runner passes the configured fork publication branch to the deployment policy",()=>{
+  const directory=mkdtempSync(join(tmpdir(),"ro-ci-custom-fork-"));
+  try{
+    const output=join(directory,"outputs");
+    const result=spawnSync(process.execPath,[fileURLToPath(new URL("../scripts/ci-policy.mjs",import.meta.url))],{
+      encoding:"utf8",env:{...process.env,GITHUB_OUTPUT:output,RO_CI_REPOSITORY:"a/customized-fork",RO_CI_EVENT_NAME:"push",RO_CI_REF:"refs/heads/main",RO_CI_DEFAULT_BRANCH:"main",RO_CI_DEPLOY_BRANCH:"main",RO_CI_GAME_CHANGED:"true"},
+    });
+    assert.equal(result.status,0,result.stderr);
+    assert.equal(readFileSync(output,"utf8"),"full_tests=false\ndeploy=true\n");
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
 test("downstream PRs never publish, and a manual Pages run keeps its deployment behavior",()=>{
   const repository="a/fork";
   assert.deepEqual(ciPolicy({repository,eventName:"pull_request",ref:"refs/pull/2/merge"}),{fullTests:false,deploy:false});
