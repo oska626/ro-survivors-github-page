@@ -35,6 +35,7 @@ try{
   async function participant(name,gender){
     const context=await browser.newContext({viewport:{width:1100,height:800},serviceWorkers:'block'}),page=await context.newPage();
     page.on('pageerror',error=>report.errors.push(`${name}: ${error.message}`));
+    page.on('console',message=>{if(message.type()!=='error'||message.text().includes('fonts.googleapis.com')||message.text().includes('Failed to load resource'))return;const text=`${name}: ${message.text()}`;if(message.text().startsWith('THREE.BufferGeometry.computeBoundingSphere(): Computed radius is NaN.'))(report.rendererDiagnostics??=[]).push(text);else report.errors.push(text);});
     await page.route('**/build/main-B5fPZH1M.js',route=>route.fulfill({contentType:'text/javascript',body:main+hook}));
     await page.route('**/standalone-town-config.json',route=>route.fulfill({json:config}));
     await page.goto(url,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__mapsTest&&!document.querySelector('#sp-play').disabled,null,{timeout:120000});
@@ -107,6 +108,6 @@ try{
   await writeFile(new URL('report.json',output),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }catch(error){
   report.failure=error.message;report.worlds=[];
-  for(const p of people)try{report.worlds.push(await p.page.evaluate(()=>{const g=window.__mapsTest.world(),l=window.__mapsTest.lobby();return{stage:g?.stageId,state:g?.state,started:g?.coop?.started,tower:g?.endless?.wave.n,lobby:!!l,others:l?.others.size,status:document.querySelector('#coop-status')?.textContent,chat:document.querySelector('#chat-log')?.textContent,inParty:l?.chat?.inParty,inputDisabled:document.querySelector('#chat-input')?.disabled};}));await p.page.screenshot({path:fileURLToPath(new URL(`failure-${p.name}.png`,output))});}catch{}
+  for(const p of people)try{report.worlds.push(await p.page.evaluate(()=>{const g=window.__mapsTest.world(),l=window.__mapsTest.lobby();return{stage:g?.stageId,state:g?.state,time:g?.time,frames:g?.ticks,started:g?.coop?.started,me:g?.coop?.me,countdown:g?.coop?.startIn,players:g?.coop?.players(),storyClock:g?.story?.clock,tower:g?.endless?.wave.n,lobby:!!l,others:l?.others.size,status:document.querySelector('#coop-status')?.textContent,chat:document.querySelector('#chat-log')?.textContent,inParty:l?.chat?.inParty,inputDisabled:document.querySelector('#chat-input')?.disabled};}));await p.page.screenshot({path:fileURLToPath(new URL(`failure-${p.name}.png`,output))});}catch{}
   await writeFile(new URL('report.json',output),JSON.stringify(report,null,2));console.error(JSON.stringify(report,null,2));throw error;
 }finally{await browser?.close();server.kill('SIGTERM');await service.close();}
