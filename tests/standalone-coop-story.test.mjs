@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {installCoopStory,adoptCoopStoryEnemies} from '../ro-survivors-frontend-2026-12-02/standalone-coop-story.js';
+import {installCoopTower} from '../ro-survivors-frontend-2026-12-02/standalone-coop-tower.js';
 import {prepareCoopRefresh,alignCoopClock} from '../ro-survivors-frontend-2026-12-02/standalone-coop-sync.js';
 const source=readFileSync(new URL('../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js',import.meta.url),'utf8');
 function method(name){
@@ -46,4 +47,19 @@ test('refreshing a paid corpse cannot remove the native kill deduplication marke
   const world={coop:{replica:true},netDead:new Set([7]),enemies:[],pickups:[]};
   prepareCoopRefresh(world,{k:'mobs',n:[[7,'poring',0,10,20,30,0]],pn:[]});assert.equal(world.netDead.has(7),true);
   world.time=10;world.hostLag=5;alignCoopClock(world,25);assert.equal(world.time,25);assert.equal(world.hostLag,0);
+});
+
+
+test('tower snapshots preserve local floor-card levels and do not create ordinary XP choices',()=>{
+  const context=vm.createContext({});
+  vm.runInContext(`class World{${method('netEcon')}};globalThis.World=World;`,context);
+  const world=new context.World();let upgrades=0;
+  Object.assign(world,{level:7,exp:0,expNext:50,pendingLevelUps:0,mobLoot:0,nextBoss:0,script:{bosses:[]},leveledUp(count){upgrades+=count;},coop:{replica:true,isHost:false,update(){}},endless:{hooks:{},choose(){return true;},render(){}}});
+  installCoopTower(world,{room:{towerMax:60},sendData(){}});
+  world.netEcon(9,20,200,80,2,3,0);
+  assert.equal(world.level,7);assert.equal(world.exp,0);assert.equal(world.expNext,50);
+  assert.equal(world.pendingLevelUps,0);assert.equal(upgrades,0);
+  assert.equal(world.zeny,80);assert.equal(world.chestsOpened,2);
+  world.coop.replica=false;world.netEcon(8,10,100,90,3,4,0);
+  assert.equal(world.level,8);assert.equal(world.pendingLevelUps,1);assert.equal(upgrades,1);
 });

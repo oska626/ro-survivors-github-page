@@ -23,7 +23,7 @@ window.__mapsTest={world:()=>W,lobby:()=>ce,character:st,stages:()=>Object.keys(
   const stash=Pt();Yo({...stash,inventory:[...stash.inventory,...c.inventory]});io(c);window.dispatchEvent(new Event('ro-local-save-imported'));return{id:c.id,gs:hl(st(c.id))};
  },
  promote(id){const c=st(id);c.job='knight';c.promotion='knight';io(c);refreshStandaloneCoopCharacter(c);},
- ready(){Es.ticker.maxFPS=8;},protect(){const g=W;g.stats.maxHp=g.hp=10000;g.pickShieldUntil=g.time+10000;g.weapons=[];},
+ ready(){Es.ticker.maxFPS=8;},protect(){const g=W;g.stats.maxHp=g.hp=10000;g.pickShieldUntil=g.time+10000;if(!g.endless)g.weapons=[];},
  async warmEnemy(){const id=W.endless?.wave.pool[0]??W.script.waves[0]?.pool[0]??W.script.bosses[0]?.id??'poring';await re.loadSheets([id]);return id;},
  finish(){W.events.onGameOver(false);},clearFloor(){W.endless.clearWave();}
 };`;
@@ -85,11 +85,13 @@ try{
         await guest.page.waitForFunction(floor=>window.__mapsTest.world().endless.wave.n===floor+1,floor,{timeout:15000});
       }
       for(const person of people)assert.equal(await person.page.evaluate(()=>window.__mapsTest.world().endless.wave.n),60);
+      for(const person of people)assert.deepEqual(await person.page.evaluate(()=>{const g=window.__mapsTest.world();return{level:g.level,pending:g.pendingLevelUps};}),{level:60,pending:0},'tower level follows local floor cards without ordinary XP picks');
       const progress=await Promise.all(people.map(p=>p.page.evaluate(id=>window.__mapsTest.character(id).endless,p.id)));
       assert.equal(progress[0].best,59);assert.equal(progress[1].best,59);assert.equal(progress[0].earned,progress[1].earned);
       report.checks.push('all 60 tower floors share progression and award matching local floor points');console.log(report.checks.at(-1));
     }
     for(const person of people)await person.page.evaluate(()=>window.__mapsTest.warmEnemy());
+    for(const person of people)await person.page.evaluate(()=>{window.__mapsTest.world().weapons=[];});
     const enemy=await host.page.evaluate(()=>{const g=window.__mapsTest.world(),id=g.endless?.wave.pool[0]??g.script.waves[0]?.pool[0]??g.script.bosses[0]?.id??'poring',e=g.spawnEnemy(id,1,false,{x:g.player.x+180,y:g.player.y});e.hp=e.maxHp=5000;e.speedMult=0;g.coop.sendMobs();return{id:e.nid,def:e.def.id,damage:e.damage};});
     await guest.page.waitForFunction(e=>window.__mapsTest.world().enemies.some(enemy=>enemy.nid===e.id&&enemy.def.id===e.def&&enemy.hp===5000&&enemy.damage===e.damage),enemy,{timeout:15000});
     report.maps.push({stage,entered:true,sharedEnemy:true});

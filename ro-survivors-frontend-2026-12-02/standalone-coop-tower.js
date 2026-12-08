@@ -6,6 +6,9 @@ export function coopTowerState(world) {
 export function installCoopTower(world,session) {
   const tower=world?.endless,coop=world?.coop;if(!tower||!coop||tower.coopInstalled)return;
   tower.coopInstalled=true;tower.lastWave=Math.max(1,session.room.towerMax);
+  const econ=world.netEcon?.bind(world);
+  if(econ)world.netEcon=(level,exp,next,...rest)=>coop.replica?econ(world.level,world.exp,world.expNext,...rest):econ(level,exp,next,...rest);
+
   const send=value=>{if(coop.isHost)session.sendData(value);};
   const start=tower.hooks.onStart,clear=tower.hooks.onCleared,complete=tower.hooks.onComplete;
   tower.hooks.onStart=(floor)=>{start?.(floor);send({k:'tower',event:'start',floor});};
