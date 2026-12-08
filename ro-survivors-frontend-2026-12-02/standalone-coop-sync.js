@@ -4,6 +4,7 @@ export function prepareCoopRefresh(world, data) {
   if (!world?.coop?.replica || data.k !== 'mobs') return;
   for (const [id,,,,,,hp] of data.n) {
     const enemy = world.enemies.find(entry => entry.nid === id);
+    world.netDead.delete(id);
     if (enemy?.dead || enemy?.removed) {
       world.vanishEnemy(enemy); enemy.view.destroy({children:true});
       world.enemies = world.enemies.filter(entry => entry !== enemy);
@@ -34,6 +35,14 @@ export function refreshCoopHost(world, sendControl, epoch) {
     for (let i=0;i<=Math.ceil(world.enemies.length/100)+2;i++) {
       coop.sendMobs();
       if (live.every(enemy => coop.known.has(enemy.nid))) break;
+    }
+    // A host kill just before its socket failed may not have reached a tick.
+    // Confirm it before reconciling the live roster; native netPaid prevents
+    // rewarding a kill twice on clients that already received it.
+    const paid=world.enemies.filter(enemy=>enemy.dead&&enemy.netPaid&&enemy.nid);
+    for(let offset=0;offset<paid.length;offset+=200) {
+      const batch=paid.slice(offset,offset+200);
+      coop.link.send({k:'mobs',n:batch.map(enemy=>[enemy.nid,enemy.def.id,enemy.elite?1:0,Math.round(enemy.maxHp),Math.round(enemy.x),Math.round(enemy.y),0]),u:[],d:batch.map(enemy=>enemy.nid),g:[]});
     }
     coop.link.send({k:'go',secs:coop.started ? 0 : Math.max(0,coop.startIn)});
     sendControl({t:'syncEntities',epoch,enemies:live.map(enemy=>enemy.nid),pickups:world.pickups.filter(pickup=>!pickup.dead&&pickup.nid).map(pickup=>pickup.nid)});

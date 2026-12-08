@@ -184,7 +184,7 @@ try {
   report.checks.push('guest reconnect pauses all clocks and resends pending damage exactly once');
   // Restore an unconfirmed local death from the host, retaining the character.
   await third.page.evaluate(id=>{
-    const g=window.__coopTest.world();window.__coopNetwork.offline=true;
+    const g=window.__coopTest.world();g.__beforeReconnectKills=g.kills;g.standaloneConnectionPaused=true;window.__coopNetwork.offline=true;
     g.damageEnemy(g.enemies.find(enemy=>enemy.nid===id),10000,{final:true,bossTaken:true,part:'unconfirmed kill'});
     window.__coopNetwork.socket.close(4000,'test_outage');
   },target);
@@ -193,7 +193,8 @@ try {
   await third.page.evaluate(()=>{window.__coopNetwork.offline=false;});
   for(const person of players)await person.page.waitForFunction(()=>!window.__coopTest.world().standaloneConnectionPaused,null,{timeout:45000});
   await third.page.waitForFunction(id=>window.__coopTest.world().enemies.some(enemy=>enemy.nid===id&&!enemy.dead&&enemy.hp===4965),target,{timeout:15000});
-  report.checks.push('host refresh restores an unconfirmed replica death');
+  assert.equal(await third.page.evaluate(()=>{const g=window.__coopTest.world();return g.kills-g.__beforeReconnectKills;}),0,'an unconfirmed replica death must not award kill progress');
+  report.checks.push('host refresh restores an unconfirmed replica death without granting kill progress');
   await host.page.evaluate(()=>{window.__coopNetwork.offline=true;window.__coopNetwork.socket.close(4000,'host_outage');});
   for(const person of players)await person.page.waitForFunction(()=>window.__coopTest.world().standaloneConnectionPaused,null,{timeout:15000});
   const states=await Promise.all(players.map(person=>person.page.evaluate(id=>{const g=window.__coopTest.world();return{id:window.__coopTest.get(id).id,hp:g.hp,level:g.level};},person.id)));
