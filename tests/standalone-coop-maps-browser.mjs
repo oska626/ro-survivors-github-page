@@ -20,7 +20,7 @@ window.__mapsTest={world:()=>W,lobby:()=>ce,character:st,stages:()=>Object.keys(
     const candidates=Object.entries(Ae).filter(([id,item])=>item.slot===slot.gear&&(!Array.isArray(item.jobs)||item.jobs.some(job=>ao(c.job).includes(job)))).map(([id,item])=>{const gear={...Lh(Number(id),item.cardSlots),owner:c.id,quality:3,refine:10,tier:3,ilvl:60,affixes:Sh(3,3,Number(id),c.job)};gear.cards=gear.cards.map(()=>card);return gear;}).sort((a,b)=>Xo(b,c.job)-Xo(a,c.job));
     if(candidates[0]){c.inventory.push(candidates[0]);c.equipped[slot.id]=candidates[0].uid;}
   }
-  io(c);window.dispatchEvent(new Event('ro-local-save-imported'));return{id:c.id,gs:hl(st(c.id))};
+  const stash=Pt();Yo({...stash,inventory:[...stash.inventory,...c.inventory]});io(c);window.dispatchEvent(new Event('ro-local-save-imported'));return{id:c.id,gs:hl(st(c.id))};
  },
  promote(id){const c=st(id);c.job='knight';c.promotion='knight';io(c);refreshStandaloneCoopCharacter(c);},
  ready(){Es.ticker.maxFPS=8;},protect(){const g=W;g.stats.maxHp=g.hp=10000;g.pickShieldUntil=g.time+10000;g.weapons=[];},
