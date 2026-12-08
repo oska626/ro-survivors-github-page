@@ -55,8 +55,9 @@ try{
   await host.page.keyboard.down('ArrowRight');await new Promise(r=>setTimeout(r,700));await host.page.keyboard.up('ArrowRight');
   const after=await host.page.evaluate(()=>{const l=window.__mapsTest.lobby();return{x:l.player.x,y:l.player.y,id:l.myId};});assert.ok(Math.abs(after.x-before)>2);
   await guest.page.waitForFunction(p=>{const other=window.__mapsTest.lobby().others.get(p.id);return other&&Math.hypot(other.x-p.x,other.y-p.y)<35;},after,{timeout:15000});
+  for(const person of people)await person.page.waitForFunction(()=>window.__mapsTest.lobby()?.chat?.inParty&&!document.querySelector('#chat-input').disabled,null,{timeout:15000});
   await host.page.locator('#chat-input').fill('Ready to explore together');await host.page.locator('#chat-input').press('Enter');
-  for(const person of people)await person.page.locator('#chat-log').getByText('Ready to explore together',{exact:false}).waitFor({timeout:15000});
+  for(const person of people)await person.page.waitForFunction(()=>document.querySelector('#chat-log').textContent.includes('Ready to explore together'),null,{timeout:15000});
   report.checks.push('private party chat reaches both town players');
   report.checks.push('password party gathers and moves together in Prontera town');console.log(report.checks.at(-1));
   await host.page.screenshot({path:fileURLToPath(new URL('prontera-party.png',output))});
@@ -106,6 +107,6 @@ try{
   await writeFile(new URL('report.json',output),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }catch(error){
   report.failure=error.message;report.worlds=[];
-  for(const p of people)try{report.worlds.push(await p.page.evaluate(()=>{const g=window.__mapsTest.world(),l=window.__mapsTest.lobby();return{stage:g?.stageId,state:g?.state,started:g?.coop?.started,tower:g?.endless?.wave.n,lobby:!!l,others:l?.others.size,status:document.querySelector('#coop-status')?.textContent};}));await p.page.screenshot({path:fileURLToPath(new URL(`failure-${p.name}.png`,output))});}catch{}
+  for(const p of people)try{report.worlds.push(await p.page.evaluate(()=>{const g=window.__mapsTest.world(),l=window.__mapsTest.lobby();return{stage:g?.stageId,state:g?.state,started:g?.coop?.started,tower:g?.endless?.wave.n,lobby:!!l,others:l?.others.size,status:document.querySelector('#coop-status')?.textContent,chat:document.querySelector('#chat-log')?.textContent,inParty:l?.chat?.inParty,inputDisabled:document.querySelector('#chat-input')?.disabled};}));await p.page.screenshot({path:fileURLToPath(new URL(`failure-${p.name}.png`,output))});}catch{}
   await writeFile(new URL('report.json',output),JSON.stringify(report,null,2));console.error(JSON.stringify(report,null,2));throw error;
 }finally{await browser?.close();server.kill('SIGTERM');await service.close();}
