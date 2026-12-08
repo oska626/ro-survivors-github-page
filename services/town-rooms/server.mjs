@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createWhisperIdentity } from '../../ro-survivors-frontend-2026-12-02/standalone-town-whisper.js';
 import { cleanText, validPeerId, validWhisperKey } from '../../ro-survivors-frontend-2026-12-02/standalone-town-protocol.js';
+import { createCoopGateway } from './coop.mjs';
 
 const pbkdf2 = promisify(derive);
 const AUTH_SCOPE = 'ro-town-rooms-auth-v1:';
@@ -194,12 +195,17 @@ export async function createTownRoomService(options = {}) {
     send(peer,{type:'result',requestId:input.requestId,ok:true});
   }
   const server=createServer((request,response)=>{
+    if(request.method==='GET'&&request.url?.split('?')[0]==='/coop/healthz'){
+      response.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});response.end('{"ok":true,"version":1,"stage":"prontera","players":2}');return;
+    }
     if(request.method==='GET'&&request.url?.split('?')[0]==='/town-rooms/healthz'){
       response.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});response.end('{"ok":true}');
     }else{response.writeHead(404);response.end();}
   });
   const wss=new WebSocketServer({noServer:true,maxPayload:16384,perMessageDeflate:false});
+  const coop=createCoopGateway(options);
   server.on('upgrade',(request,socket,head)=>{
+    if(!closing&&request.url?.split('?')[0]==='/coop/v1'){coop.handleUpgrade(request,socket,head);return;}
     if(closing||connections.size>=maxClients||request.url?.split('?')[0]!=='/town-rooms/v1'){
       socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');return;
     }
@@ -232,7 +238,7 @@ export async function createTownRoomService(options = {}) {
   return {
     server,
     async listen(port=0,host='127.0.0.1'){await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,host,resolve);});return server.address();},
-    async close(){closing=true;clearInterval(heartbeat);for(const peer of connections)peer.ws.terminate();await Promise.all([new Promise(r=>wss.close(r)),new Promise(r=>server.close(r))]);},
+    async close(){closing=true;clearInterval(heartbeat);for(const peer of connections)peer.ws.terminate();await coop.close();await Promise.all([new Promise(r=>wss.close(r)),new Promise(r=>server.close(r))]);},
   };
 }
 

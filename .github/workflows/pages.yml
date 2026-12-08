@@ -87,6 +87,26 @@ jobs:
         run: node --test tests/ci-policy.test.mjs tests/game-content.test.mjs tests/release-channel.test.mjs
       - name: Run lightweight deployment checks
         run: python3 scripts/check-deployment.py
+      - name: Install custom fork test dependencies
+        if: vars.RO_DEPLOY_BRANCH != '' && steps.content.outputs.changed == 'true'
+        run: npm ci
+      - name: Verify custom fork unit tests
+        if: vars.RO_DEPLOY_BRANCH != '' && steps.content.outputs.changed == 'true'
+        run: npm test
+      - name: Install Chromium for the co-op smoke test
+        if: vars.RO_DEPLOY_BRANCH != '' && steps.content.outputs.changed == 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Verify two-player co-op in the browser
+        if: vars.RO_DEPLOY_BRANCH != '' && steps.content.outputs.changed == 'true'
+        run: node tests/standalone-coop-browser.mjs
+      - name: Upload co-op browser results
+        if: vars.RO_DEPLOY_BRANCH != '' && !cancelled()
+        uses: actions/upload-artifact@v5
+        with:
+          name: coop-results-${{ github.run_id }}
+          path: test-results/coop/
+          if-no-files-found: ignore
+          retention-days: 7
       # Step-level skipping keeps Validate successful on docs-only PRs and forks;
       # deploy never depends on a skipped full-test job.
       - name: Run upstream full test suite

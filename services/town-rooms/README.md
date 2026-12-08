@@ -1,5 +1,12 @@
 # Player-created town rooms
 
+This service also hosts the private two-player co-op prototype at `/coop/v1`.
+`/coop/healthz` reports its supported stage and player count. Co-op uses separate
+password-protected parties and server-assigned participant IDs. The host browser
+simulates combat; the gateway checks packet size, rate, party membership and
+host authority before forwarding updates. Rooms and passwords remain in memory.
+See [this fork's setup](../../docs/railway-fork.md#two-player-co-op-prototype).
+
 The existing Supabase connection continues to carry plaza movement, general chat
 and encrypted whispers. This small service enforces player-created room
 membership, passwords, capacity and host controls. It has no database credentials

@@ -18,6 +18,7 @@
     "test:splash": "node --test tests/standalone-news.test.mjs && node tests/splash-news-browser.mjs",
     "precache": "python3 scripts/update-precache.py",
     "start:rooms": "node services/town-rooms/server.mjs",
+    "test:coop": "node --test tests/standalone-coop.test.mjs && node tests/standalone-coop-browser.mjs",
     "test:rooms": "node --test tests/standalone-town-rooms.test.mjs && node tests/standalone-town-rooms-browser.mjs",
     "test:rooms:load": "node tests/standalone-town-rooms-load.mjs"
   },

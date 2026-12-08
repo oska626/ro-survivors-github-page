@@ -43,7 +43,7 @@ export function canSimplifyBattleDrop(drop) {
 export function mountBattleControls({ game, enabled, text, getSpeed, setSpeed,
   pickLevel, pickChest, closePicker, checkpoint, dropName, toast,
   root = document.getElementById("battle-controls"), storage }) {
-  if (!root || !enabled || game.endless || game.isStory || game.coop) return null;
+  if (!root || !enabled || game.endless || game.isStory || game.coop || game.standaloneCoop) return null;
   let compact = false, settingsStorage;
   try {
     settingsStorage = storage ?? globalThis.localStorage;
