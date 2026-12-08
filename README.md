@@ -1,16 +1,5 @@
 # RO Survivors github page 網頁版
 
-## This fork: private two-player co-op
-
-**[Play this fork](https://oska626.github.io/ro-survivors-github-page/)**
-
-Choose a character and click **Co-op**. Create a password-protected party, share
-the invite code or link with one friend, and start together on Prontera.
-The host must keep the game tab open. This is a prototype: two players, one map,
-normal speed, local character saves, and no mid-run reconnection.
-See [co-op and Railway setup](docs/railway-fork.md#two-player-co-op-prototype).
-This fork publishes its own `main` branch; upstream Auto Sync is paused.
-
 RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選擇職業、迎戰一波波怪物，並在升級時挑選技能。這個版本可直接在瀏覽器用訪客模式單機遊玩，免安裝、免註冊。
 此版本主打每個人可自架網站，存檔可自由匯入匯出帶著走，不怕關服。
 
