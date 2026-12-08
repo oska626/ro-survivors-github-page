@@ -177,7 +177,7 @@ try {
   for(const person of [host,third,fourth])assert.equal(await person.page.evaluate(()=>!!window.__coopTest.world().standaloneConnectionPaused),false);
   assert.equal(await guest.page.locator('#coop-connection').isVisible(),true);
   const clocks=await Promise.all(players.map(person=>person.page.evaluate(()=>window.__coopTest.world().time)));
-  await new Promise(resolve=>setTimeout(resolve,700));
+  await Promise.all([0,2,3].map(index=>players[index].page.waitForFunction(before=>{const g=window.__coopTest.world();return !g.standaloneConnectionPaused&&g.time>before+.1;},clocks[index],{timeout:15000})));
   const continued=await Promise.all(players.map(person=>person.page.evaluate(()=>window.__coopTest.world().time)));
   assert.equal(continued[1],clocks[1],'only the offline player clock pauses');
   for(const index of [0,2,3])assert.ok(continued[index]>clocks[index]+.1,'remaining players must keep playing');

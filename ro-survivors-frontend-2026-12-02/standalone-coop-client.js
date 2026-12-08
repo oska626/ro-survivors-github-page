@@ -122,7 +122,7 @@ export function connectStandaloneCoop({ url, mode, code = '', password, name, lo
     async bindWorld(next){
       world=next;world.standaloneConnectionPaused=paused;installCoopTower(world,session);installCoopStory(world,session);
       if(endReason)return stopWorld(endReason);
-      try{await world.world3d?.whenReady();}catch{finish('The battlefield could not load.');socket?.close();return;}
+      try{await world.world3d?.whenReady();await world.story?.ready;}catch{finish('The battlefield could not load.');socket?.close();return;}
       if(closed)return stopWorld(endReason);
       worldReady=true;if(handlers&&!entered&&authenticated){entered=true;send({t:'runEnter'});}
     },

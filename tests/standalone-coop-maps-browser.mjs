@@ -55,6 +55,9 @@ try{
   await host.page.keyboard.down('ArrowRight');await new Promise(r=>setTimeout(r,700));await host.page.keyboard.up('ArrowRight');
   const after=await host.page.evaluate(()=>{const l=window.__mapsTest.lobby();return{x:l.player.x,y:l.player.y,id:l.myId};});assert.ok(Math.abs(after.x-before)>2);
   await guest.page.waitForFunction(p=>{const other=window.__mapsTest.lobby().others.get(p.id);return other&&Math.hypot(other.x-p.x,other.y-p.y)<35;},after,{timeout:15000});
+  await host.page.locator('#chat-input').fill('Ready to explore together');await host.page.locator('#chat-input').press('Enter');
+  for(const person of people)await person.page.locator('#chat-log').getByText('Ready to explore together',{exact:false}).waitFor({timeout:15000});
+  report.checks.push('private party chat reaches both town players');
   report.checks.push('password party gathers and moves together in Prontera town');console.log(report.checks.at(-1));
   await host.page.screenshot({path:fileURLToPath(new URL('prontera-party.png',output))});
   await host.page.locator('#coop-party-open').click();await host.page.locator('#coop-southgate').click();
