@@ -33,7 +33,16 @@ try {
     const context = await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1280,height:900},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});
     const page = await context.newPage();
     page.on('pageerror',error => report.errors.push(`${name}: ${error.message}`));
-    page.on('console',message => {if(message.type()==='error'&&!message.text().includes('Failed to load resource'))report.errors.push(`${name}: ${message.text()}`);});
+    page.on('console',message => {
+      if(message.type()!=='error')return;
+      const text=message.text();
+      // The existing loopback server deliberately blocks optional Google Fonts.
+      // Keep all application and other policy errors in the failure report.
+      if(text.includes("Loading the stylesheet 'https://fonts.googleapis.com/")&&text.includes('Content Security Policy')){
+        report.blockedOptionalFontStylesheets=(report.blockedOptionalFontStylesheets??0)+1;return;
+      }
+      if(!text.includes('Failed to load resource'))report.errors.push(`${name}: ${text}`);
+    });
     await page.route('**/build/main-B5fPZH1M.js',route => route.fulfill({contentType:'text/javascript',body:main+hook}));
     await page.route('**/standalone-town-config.json',route => route.fulfill({json:config}));
     await page.goto(url,{waitUntil:'domcontentloaded'});
