@@ -27,7 +27,7 @@ try {
   const main = await readFile(new URL('../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js',import.meta.url),'utf8');
   const config = JSON.parse(await readFile(new URL('../ro-survivors-frontend-2026-12-02/standalone-town-config.json',import.meta.url),'utf8'));
   config.roomsUrl = roomsUrl;
-  const hook = `\nwindow.__coopTest={world:()=>W,capFPS:()=>{Es.ticker.maxFPS=20;},app:Es,close:cl,start:Zi,get:st,hideLobby:Ws,hideGameover:()=>ve('gameover'),returnToPlaza:os,savedRun:Ah,clearSavedRun:td,checkpoint:()=>({...W.snapshot(),...Jx()}),saveCheckpoint:(id,snapshot)=>kI(id,snapshot),defaultDifficulty:An,
+  const hook = `\nwindow.__coopTest={world:()=>W,capFPS:()=>{Es.ticker.maxFPS=8;},app:Es,close:cl,start:Zi,get:st,hideLobby:Ws,hideGameover:()=>ve('gameover'),returnToPlaza:os,savedRun:Ah,clearSavedRun:td,checkpoint:()=>({...W.snapshot(),...Jx()}),saveCheckpoint:(id,snapshot)=>kI(id,snapshot),defaultDifficulty:An,
     make(job,name,gender){const c={...OI(job),id:crypto.randomUUID(),name,slot:0,job,look:{gender,hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};rC(c);io(c);window.dispatchEvent(new Event('ro-local-save-imported'));return c.id;}};`;
   const chrome = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   browser = await chromium.launch({...(existsSync(chrome)?{executablePath:chrome}:{}),headless:true,args:['--enable-unsafe-swiftshader']});
@@ -36,12 +36,12 @@ try {
     const page = await context.newPage();
     await page.addInitScript(() => {
       const Native=window.WebSocket;
-      window.__coopNetwork={offline:false,socket:null};
+      window.__coopNetwork={offline:false,socket:null,events:[]};
       window.WebSocket=class extends Native {
         constructor(url,...args) {
           const coop=String(url).endsWith('/coop/v1');
           if(coop&&window.__coopNetwork.offline)throw new Error('Test network is offline');
-          super(url,...args);if(coop)window.__coopNetwork.socket=this;
+          super(url,...args);if(coop){window.__coopNetwork.socket=this;this.addEventListener('close',e=>window.__coopNetwork.events.push({type:'close',code:e.code,reason:e.reason}));this.addEventListener('message',e=>{try{const m=JSON.parse(e.data);if(['error','runClosed'].includes(m.t))window.__coopNetwork.events.push({type:m.t,code:m.code,reason:m.reason});}catch{}});}
         }
         send(value) { if(this.url.endsWith('/coop/v1')&&window.__coopNetwork.offline)return;super.send(value); }
       };
@@ -249,7 +249,7 @@ try {
     try {
       const state=await person.page.evaluate(()=>{
         const g=window.__coopTest?.world();if(!g)return{world:false};
-        return{state:g.state,loading:g.world3d.loading,time:g.time,started:g.coop?.started,me:g.coop?.me,host:g.coop?.host,paused:g.standaloneConnectionPaused,online:g.coop?.link.online,mates:g.coop?[...g.coop.mates].map(([id,m])=>({id,loaded:!!m.avatar.player,hp:m.hp})):[]};
+        return{network:window.__coopNetwork.events,state:g.state,loading:g.world3d.loading,time:g.time,started:g.coop?.started,me:g.coop?.me,host:g.coop?.host,paused:g.standaloneConnectionPaused,online:g.coop?.link.online,mates:g.coop?[...g.coop.mates].map(([id,m])=>({id,loaded:!!m.avatar.player,hp:m.hp})):[]};
       });report.worlds.push({name:person.name,...state});
       await person.page.screenshot({path:fileURLToPath(new URL(`failure-${person.name.replaceAll(' ','-')}.png`,output))});
     }catch{}

@@ -100,7 +100,7 @@ jobs:
         if: vars.RO_DEPLOY_BRANCH != '' && steps.content.outputs.changed == 'true'
         run: node tests/standalone-coop-browser.mjs
       - name: Verify town and every co-op map in the browser
-        if: vars.RO_DEPLOY_BRANCH != '' && steps.content.outputs.changed == 'true'
+        if: vars.RO_DEPLOY_BRANCH != '' && steps.content.outputs.changed == 'true' && !cancelled()
         run: node tests/standalone-coop-maps-browser.mjs
       - name: Upload co-op browser results
         if: vars.RO_DEPLOY_BRANCH != '' && !cancelled()
