@@ -1,4 +1,4 @@
-import { coopEndpoint, COOP_PLAYERS } from './standalone-coop-protocol.js';
+import { coopEndpoint, COOP_MIN_PLAYERS } from './standalone-coop-protocol.js';
 import { connectStandaloneCoop } from './standalone-coop-client.js';
 export { standaloneCoopTransport } from './standalone-coop-client.js';
 
@@ -8,8 +8,8 @@ export function installStandaloneCoop(adapters) {
   const panel = document.createElement('section');
   panel.id = 'coop-panel'; panel.className = 'overlay hidden coop-overlay'; panel.lang = 'en'; panel.hidden = true;
   panel.innerHTML = `<div class="ro-window coop-window" role="dialog" aria-modal="true" aria-labelledby="coop-title">
-    <div class="ro-title"><span id="coop-title">Play with a friend</span><button class="ro-btn small" id="coop-close" type="button" aria-label="Close co-op">×</button></div>
-    <div class="ro-body"><p class="coop-intro">Two players · Prontera · 1× speed<br>The host must keep the game open.</p>
+    <div class="ro-title"><span id="coop-title">Play with friends</span><button class="ro-btn small" id="coop-close" type="button" aria-label="Close co-op">×</button></div>
+    <div class="ro-body"><p class="coop-intro">2–4 players · Prontera · 1× speed<br>The host must keep the game open.</p>
     <div id="coop-setup"><div class="coop-tabs"><button class="ro-btn primary" id="coop-create-tab" type="button">Create party</button><button class="ro-btn" id="coop-join-tab" type="button">Join party</button></div>
     <form id="coop-form"><label>Character<select id="coop-character" required></select></label>
     <label id="coop-code-field" hidden>Party code<input id="coop-join-code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="8-letter code"></label>
@@ -17,8 +17,22 @@ export function installStandaloneCoop(adapters) {
     <button class="ro-btn primary" id="coop-connect" type="submit">Create party</button></form></div>
     <div id="coop-party" hidden><p class="coop-code-label">Party code</p><strong id="coop-code"></strong><button class="ro-btn small" id="coop-copy" type="button">Copy invite link</button>
     <ul id="coop-members"></ul><button class="ro-btn primary" id="coop-start" type="button">Start battle</button><button class="ro-btn" id="coop-leave" type="button">Leave party</button></div>
-    <p id="coop-status" role="status" aria-live="polite"></p><p class="coop-note">Your character and progress stay in this browser. Co-op runs cannot be resumed after closing the game.</p></div></div>`;
+    <p id="coop-status" role="status" aria-live="polite"></p><p class="coop-note">Your character and progress stay in this browser. A lost connection pauses the battle for up to 60 seconds. Keep this tab open to reconnect; refreshing or closing it ends your run.</p></div></div>`;
   document.body.append(panel);
+  const connection = document.createElement('aside');
+  connection.id='coop-connection';connection.hidden=true;connection.setAttribute('role','status');connection.setAttribute('aria-live','polite');
+  const connectionText=document.createElement('span'), leaveRun=document.createElement('button');
+  leaveRun.type='button';leaveRun.className='ro-btn small';leaveRun.textContent='Leave battle';
+  leaveRun.onclick=()=>active?.abandon();connection.append(connectionText,leaveRun);document.body.append(connection);
+  let connectionTimer;
+  function connectionStatus(value) {
+    clearInterval(connectionTimer);
+    connection.hidden=['online','closed'].includes(value.state);
+    if(connection.hidden)return;
+    const deadline=Date.now()+value.seconds*1000;
+    const show=()=>{connectionText.textContent=value.message+(value.state==='reconnecting'?` (${Math.max(0,Math.ceil((deadline-Date.now())/1000))}s)`:'');};
+    show();if(value.state==='reconnecting')connectionTimer=setInterval(show,1000);
+  }
   const $ = selector => panel.querySelector(selector);
   const status = (text, error = false) => { $('#coop-status').textContent = text; $('#coop-status').classList.toggle('error', error); };
   const buttons = ['btn-coop','lobby-coop'].map(id => document.getElementById(id)).filter(Boolean);
@@ -38,11 +52,12 @@ export function installStandaloneCoop(adapters) {
     panel.dataset.partyCode = room.code; $('#coop-code').textContent = room.code;
     $('#coop-members').replaceChildren(...room.members.map(member => {
       const row = document.createElement('li'); const name = document.createElement('span'); name.textContent = member.name;
-      const role = document.createElement('small'); role.textContent = member.mid === room.host ? 'Host' : 'Ready'; row.append(name, role); return row;
+      const role = document.createElement('small'); role.textContent = !member.connected ? 'Reconnecting…' : member.mid === room.host ? 'Host' : 'Ready'; row.append(name, role); return row;
     }));
     $('#coop-start').hidden = active.me !== room.host;
-    $('#coop-start').disabled = busy || room.phase !== 'waiting' || room.members.length !== COOP_PLAYERS;
-    status(room.phase !== 'waiting' ? 'Loading the battlefield…' : room.members.length === COOP_PLAYERS ? active.me === room.host ? 'Your friend is ready. Start when you are both ready.' : 'Ready. Waiting for the host to start.' : 'Share the invite link and password with your friend.');
+    const ready=room.members.length>=COOP_MIN_PLAYERS&&room.members.every(member=>member.connected);
+    $('#coop-start').disabled = busy || !active.online || room.phase !== 'waiting' || !ready;
+    status(room.phase !== 'waiting' ? 'Loading the battlefield…' : ready ? active.me === room.host ? `${room.members.length}/4 players ready. Start now or invite more friends.` : 'Ready. Waiting for the host to start.' : 'Share the invite link and password with your friends.');
   }
   function open() {
     const characters = adapters.getCharacters(); if (!characters.length) return;
@@ -79,6 +94,7 @@ export function installStandaloneCoop(adapters) {
       if (!response.ok) throw new Error('Could not load the co-op server configuration.');
       const config = await response.json();
       session = connectStandaloneCoop({ url:coopEndpoint(config.roomsUrl, location.href), mode, code:$('#coop-join-code').value.trim().toUpperCase(), password:$('#coop-password').value, name:character.name, look:adapters.look(character),
+        onStatus:connectionStatus,
         onRoom:() => { if (active === session) render(); },
         onError:message => { busy = false; render(); status(message, true); },
         onClosed:message => { if (active !== session) return; active = null; busy = false; if (!panel.hidden) { render(); status(message, true); } },

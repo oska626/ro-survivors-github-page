@@ -96,7 +96,7 @@ jobs:
       - name: Install Chromium for the co-op smoke test
         if: vars.RO_DEPLOY_BRANCH != '' && steps.content.outputs.changed == 'true'
         run: npx playwright install --with-deps chromium
-      - name: Verify two-player co-op in the browser
+      - name: Verify two-to-four-player co-op and reconnection in the browser
         if: vars.RO_DEPLOY_BRANCH != '' && steps.content.outputs.changed == 'true'
         run: node tests/standalone-coop-browser.mjs
       - name: Upload co-op browser results

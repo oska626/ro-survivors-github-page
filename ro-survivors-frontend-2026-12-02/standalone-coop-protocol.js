@@ -1,8 +1,10 @@
 import { validateLook } from './standalone-town-protocol.js';
 
-export const COOP_VERSION = 1;
+export const COOP_VERSION = 2;
 export const COOP_STAGE = 'prontera';
-export const COOP_PLAYERS = 2;
+export const COOP_PLAYERS = 4;
+export const COOP_MIN_PLAYERS = 2;
+export const COOP_RECONNECT_SECONDS = 60;
 export const COOP_PATH = '/coop/v1';
 export const COOP_MAX_PACKET = 131072;
 const jobs = new Set(['swordsman','mage','archer','acolyte','merchant','thief','knight','crusader','wizard','sage','hunter','bard','dancer','priest','monk','blacksmith','alchemist','assassin','rogue','taekwon','ninja','gunslinger','star_gladiator','soul_linker']);
@@ -57,8 +59,8 @@ export function parseCoopRoom(value) {
   if (!object(value) || !/^[A-Z2-9]{8}$/.test(value.code) || value.stage !== COOP_STAGE || !['waiting','playing','finished'].includes(value.phase) || !Array.isArray(value.members) || value.members.length < 1 || value.members.length > COOP_PLAYERS) return null;
   const members = value.members.map(member => {
     const look = coopLook(member?.look);
-    return member && Number.isInteger(member.mid) && member.mid >= 1 && member.mid <= COOP_PLAYERS && typeof member.name === 'string' && member.name.length <= 24 && look ? { mid:member.mid, name:member.name, look } : null;
+    return member && Number.isInteger(member.mid) && member.mid >= 1 && member.mid <= COOP_PLAYERS && typeof member.name === 'string' && member.name.length <= 24 && look ? { mid:member.mid, name:member.name, look, connected:member.connected !== false } : null;
   });
   if (members.some(member => !member) || new Set(members.map(member => member.mid)).size !== members.length || !members.some(member => member.mid === value.host)) return null;
-  return { code:value.code, stage:value.stage, phase:value.phase, host:value.host, members };
+  return { code:value.code, stage:value.stage, phase:value.phase, host:value.host, members, paused:value.paused === true };
 }

@@ -22,3 +22,7 @@
 #coop-status.error { color:#ad3037; }
 .coop-note { margin:16px 0 0; font-size:12px; line-height:1.5; color:#65758c; }
 @media(max-width:480px) { .coop-overlay{padding:10px}.coop-window{max-height:calc(100dvh - 20px)}.coop-window .ro-body{padding:14px} }
+#coop-connection { position:fixed; z-index:1600; top:max(12px,env(safe-area-inset-top)); left:50%; transform:translateX(-50%); box-sizing:border-box; width:min(600px,calc(100% - 24px)); display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border:1px solid #d6a947; border-radius:8px; background:#fff4d3; color:#493710; box-shadow:0 3px 16px #0005; font-size:14px; line-height:1.5; }
+#coop-connection[hidden] { display:none; }
+#coop-connection button { flex-shrink:0; }
+@media(max-width:480px) { #coop-connection{padding:10px;align-items:flex-start;flex-direction:column} }

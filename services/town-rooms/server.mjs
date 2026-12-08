@@ -196,7 +196,7 @@ export async function createTownRoomService(options = {}) {
   }
   const server=createServer((request,response)=>{
     if(request.method==='GET'&&request.url?.split('?')[0]==='/coop/healthz'){
-      response.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});response.end('{"ok":true,"version":1,"stage":"prontera","players":2}');return;
+      response.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});response.end('{"ok":true,"version":2,"stage":"prontera","players":4,"reconnectSeconds":60,"supportedProtocols":[1,2]}');return;
     }
     if(request.method==='GET'&&request.url?.split('?')[0]==='/town-rooms/healthz'){
       response.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});response.end('{"ok":true}');

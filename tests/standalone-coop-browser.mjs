@@ -25,13 +25,25 @@ try {
   const main = await readFile(new URL('../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js',import.meta.url),'utf8');
   const config = JSON.parse(await readFile(new URL('../ro-survivors-frontend-2026-12-02/standalone-town-config.json',import.meta.url),'utf8'));
   config.roomsUrl = roomsUrl;
-  const hook = `\nwindow.__coopTest={world:()=>W,app:Es,close:cl,start:Zi,get:st,hideLobby:Ws,hideGameover:()=>ve('gameover'),returnToPlaza:os,savedRun:Ah,clearSavedRun:td,checkpoint:()=>({...W.snapshot(),...Jx()}),saveCheckpoint:(id,snapshot)=>kI(id,snapshot),defaultDifficulty:An,
+  const hook = `\nwindow.__coopTest={world:()=>W,capFPS:()=>{Es.ticker.maxFPS=20;},app:Es,close:cl,start:Zi,get:st,hideLobby:Ws,hideGameover:()=>ve('gameover'),returnToPlaza:os,savedRun:Ah,clearSavedRun:td,checkpoint:()=>({...W.snapshot(),...Jx()}),saveCheckpoint:(id,snapshot)=>kI(id,snapshot),defaultDifficulty:An,
     make(job,name,gender){const c={...OI(job),id:crypto.randomUUID(),name,slot:0,job,look:{gender,hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};rC(c);io(c);window.dispatchEvent(new Event('ro-local-save-imported'));return c.id;}};`;
   const chrome = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   browser = await chromium.launch({...(existsSync(chrome)?{executablePath:chrome}:{}),headless:true,args:['--enable-unsafe-swiftshader']});
   async function participant(name,job,gender,mobile=false) {
     const context = await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1280,height:900},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});
     const page = await context.newPage();
+    await page.addInitScript(() => {
+      const Native=window.WebSocket;
+      window.__coopNetwork={offline:false,socket:null};
+      window.WebSocket=class extends Native {
+        constructor(url,...args) {
+          const coop=String(url).endsWith('/coop/v1');
+          if(coop&&window.__coopNetwork.offline)throw new Error('Test network is offline');
+          super(url,...args);if(coop)window.__coopNetwork.socket=this;
+        }
+        send(value) { if(this.url.endsWith('/coop/v1')&&window.__coopNetwork.offline)return;super.send(value); }
+      };
+    });
     page.on('pageerror',error => report.errors.push(`${name}: ${error.message}`));
     page.on('console',message => {
       if(message.type()!=='error')return;
@@ -47,6 +59,7 @@ try {
     await page.route('**/standalone-town-config.json',route => route.fulfill({json:config}));
     await page.goto(url,{waitUntil:'domcontentloaded'});
     await page.waitForFunction(() => window.__coopTest&&!document.querySelector('#sp-play').disabled,null,{timeout:120000});
+    await page.evaluate(()=>window.__coopTest.capFPS());
     await page.locator('#sp-play').click();
     await page.locator('#charselect:not(.hidden)').waitFor();
     const id = await page.evaluate(({name,job,gender}) => window.__coopTest.make(job,name,gender),{name,job,gender});
@@ -76,7 +89,7 @@ try {
   console.log('Party started; waiting for both battlefields.');
   for (const person of [host,guest]) {
     await person.page.waitForFunction(() => {const g=window.__coopTest.world();return g&&g.standaloneCoop&&g.coop?.started&&g.coop.mates.size===1&&!g.world3d.loading&&[...g.coop.mates.values()].every(m=>m.avatar.player);},null,{timeout:120000});
-    await person.page.evaluate(() => {const g=window.__coopTest.world();g.stats.maxHp=10000;g.hp=10000;g.weapons=[];});
+    await person.page.evaluate(() => {const g=window.__coopTest.world();g.stats.maxHp=10000;g.hp=10000;g.weapons=[];g.pickShieldUntil=g.time+3600;});
   }
   const roles = await Promise.all([host.page,guest.page].map(page => page.evaluate(() => {const g=window.__coopTest.world();return {host:g.coop.isHost,replica:g.coop.replica,players:g.coop.players(),stage:g.stageId,pace:g.difficulty.pace};})));
   assert.deepEqual(roles.map(role=>role.host),[true,false]);assert.deepEqual(roles.map(role=>role.replica),[false,true]);
@@ -126,16 +139,74 @@ try {
   await guest.page.locator('#coop-password').fill('second-test-password');
   await guest.page.locator('#coop-connect').click();
   await host.page.locator('#coop-members li').nth(1).waitFor();
+  const third=await participant('Third Friend','archer','f');
+  const fourth=await participant('Fourth Friend','acolyte','m');
+  for(const person of [third,fourth]) {
+    await person.page.locator('#coop-join-tab').click();
+    await person.page.locator('#coop-join-code').fill(secondCode);
+    await person.page.locator('#coop-password').fill('second-test-password');
+    await person.page.locator('#coop-connect').click();
+  }
+  await host.page.locator('#coop-members li').nth(3).waitFor();
+  const players=[host,guest,third,fourth];
+  await fourth.page.screenshot({path:fileURLToPath(new URL('four-player-party.png',output))});
   await host.page.locator('#coop-start').click();
-  for (const person of [host,guest]) {
-    await person.page.waitForFunction(() => window.__coopTest.world()?.coop?.started,null,{timeout:60000});
+  for (const person of players) {
+    await person.page.waitForFunction(() => {const g=window.__coopTest.world();return g?.coop?.started&&g.coop.mates.size===3&&g.coop.players()===4;},null,{timeout:120000});
     assert.equal(await person.page.locator('#lobby-ui').isVisible(),false,'plaza controls must close before co-op starts');
-    await person.page.evaluate(() => {const g=window.__coopTest.world();g.stats.maxHp=10000;g.hp=10000;});
+    await person.page.evaluate(() => {const g=window.__coopTest.world();g.stats.maxHp=10000;g.hp=10000;g.weapons=[];g.pickShieldUntil=g.time+3600;});
   }
   report.checks.push('co-op can be started again from the fountain plaza');
-  await host.context.close();
-  await guest.page.waitForFunction(() => window.__coopTest.world()?.state==='over',null,{timeout:15000});
-  report.checks.push('host disconnect ends the guest run');
+  report.checks.push('four characters load and join the same native battle');
+  const target=await host.page.evaluate(()=>{
+    const g=window.__coopTest.world(),enemy=g.spawnEnemy('poring',1,false,{x:g.player.x+180,y:g.player.y});
+    enemy.maxHp=enemy.hp=5000;enemy.speedMult=0;g.__coopTarget=enemy;g.coop.sendMobs();return enemy.nid;
+  });
+  for(const person of players.slice(1))await person.page.waitForFunction(id=>window.__coopTest.world().enemies.some(enemy=>enemy.nid===id&&enemy.hp===5000),target,{timeout:15000});
+  // A hit collected just before the socket fails must be resent once.
+  await guest.page.evaluate(id=>{
+    const g=window.__coopTest.world();window.__coopNetwork.offline=true;
+    g.damageEnemy(g.enemies.find(enemy=>enemy.nid===id),35,{final:true,bossTaken:true,part:'reconnect test'});
+    g.coop.sendHits();window.__coopNetwork.socket.close(4000,'test_outage');
+  },target);
+  for(const person of players)await person.page.waitForFunction(()=>window.__coopTest.world()?.standaloneConnectionPaused,null,{timeout:15000});
+  assert.equal(await guest.page.locator('#coop-connection').isVisible(),true);
+  const frozen=await Promise.all(players.map(person=>person.page.evaluate(()=>window.__coopTest.world().time)));
+  await new Promise(resolve=>setTimeout(resolve,700));
+  assert.deepEqual(await Promise.all(players.map(person=>person.page.evaluate(()=>window.__coopTest.world().time))),frozen,'all battle clocks must stop during a network outage');
+  await guest.page.screenshot({path:fileURLToPath(new URL('reconnecting-mobile.png',output))});
+  await guest.page.evaluate(()=>{window.__coopNetwork.offline=false;});
+  for(const person of players)await person.page.waitForFunction(()=>{const g=window.__coopTest.world();return !g.standaloneConnectionPaused&&g.coop.players()===4;},null,{timeout:45000});
+  const hp=await host.page.evaluate(()=>window.__coopTest.world().__coopTarget.hp);
+  assert.equal(hp,4965,'an unacknowledged hit must be applied once after reconnect');
+  for(const person of players.slice(1))await person.page.waitForFunction(({id,hp})=>window.__coopTest.world().enemies.some(enemy=>enemy.nid===id&&enemy.hp===hp),{id:target,hp},{timeout:15000});
+  assert.equal(await guest.page.locator('#coop-connection').isVisible(),false);
+  report.checks.push('guest reconnect pauses all clocks and resends pending damage exactly once');
+  // Restore an unconfirmed local death from the host, retaining the character.
+  await third.page.evaluate(id=>{
+    const g=window.__coopTest.world();window.__coopNetwork.offline=true;
+    g.damageEnemy(g.enemies.find(enemy=>enemy.nid===id),10000,{final:true,bossTaken:true,part:'unconfirmed kill'});
+    window.__coopNetwork.socket.close(4000,'test_outage');
+  },target);
+  await host.page.waitForFunction(()=>window.__coopTest.world().standaloneConnectionPaused,null,{timeout:15000});
+  assert.equal(await host.page.evaluate(()=>window.__coopTest.world().__coopTarget.hp),4965);
+  await third.page.evaluate(()=>{window.__coopNetwork.offline=false;});
+  for(const person of players)await person.page.waitForFunction(()=>!window.__coopTest.world().standaloneConnectionPaused,null,{timeout:45000});
+  await third.page.waitForFunction(id=>window.__coopTest.world().enemies.some(enemy=>enemy.nid===id&&!enemy.dead&&enemy.hp===4965),target,{timeout:15000});
+  report.checks.push('host refresh restores an unconfirmed replica death');
+  await host.page.evaluate(()=>{window.__coopNetwork.offline=true;window.__coopNetwork.socket.close(4000,'host_outage');});
+  for(const person of players)await person.page.waitForFunction(()=>window.__coopTest.world().standaloneConnectionPaused,null,{timeout:15000});
+  const states=await Promise.all(players.map(person=>person.page.evaluate(id=>{const g=window.__coopTest.world();return{id:window.__coopTest.get(id).id,hp:g.hp,level:g.level};},person.id)));
+  await host.page.evaluate(()=>{window.__coopNetwork.offline=false;});
+  for(const person of players)await person.page.waitForFunction(()=>{const g=window.__coopTest.world();return !g.standaloneConnectionPaused&&g.coop.players()===4;},null,{timeout:45000});
+  const restored=await Promise.all(players.map(person=>person.page.evaluate(id=>{const g=window.__coopTest.world();return{id:window.__coopTest.get(id).id,hp:g.hp,level:g.level};},person.id)));
+  assert.deepEqual(restored,states);
+  report.checks.push('host reconnect retains all four local characters and their battle state');
+  await host.page.screenshot({path:fileURLToPath(new URL('four-player-restored.png',output))});
+  await host.page.evaluate(()=>window.__coopTest.world().coop.standaloneSession.abandon());
+  for(const person of players.slice(1))await person.page.waitForFunction(()=>window.__coopTest.world()?.state==='over',null,{timeout:15000});
+  await host.context.close();await third.context.close();await fourth.context.close();
+  report.checks.push('explicitly leaving the party ends the shared run');
   await guest.page.evaluate(() => window.__coopTest.close());
   await guest.page.evaluate(async id => {const t=window.__coopTest;t.hideLobby();t.hideGameover();await t.start(t.get(id),undefined,{...t.defaultDifficulty,pace:1},'prontera');},guest.id);
   await guest.page.waitForFunction(() => {const g=window.__coopTest.world();return g&&!g.world3d.loading;},null,{timeout:60000});

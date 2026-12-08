@@ -52,6 +52,7 @@ def main():
         'standalone-town-config.json',
         'standalone-coop.js',
         'standalone-coop-client.js',
+        'standalone-coop-sync.js',
         'standalone-coop-protocol.js',
         'standalone-coop.css',
         'vendor/supabase-client.js',

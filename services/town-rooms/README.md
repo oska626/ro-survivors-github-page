@@ -1,11 +1,15 @@
 # Player-created town rooms
 
-This service also hosts the private two-player co-op prototype at `/coop/v1`.
+This service also hosts the private two-to-four-player co-op prototype at `/coop/v1`.
 `/coop/healthz` reports its supported stage and player count. Co-op uses separate
 password-protected parties and server-assigned participant IDs. The host browser
 simulates combat; the gateway checks packet size, rate, party membership and
-host authority before forwarding updates. Rooms and passwords remain in memory.
-See [this fork's setup](../../docs/railway-fork.md#two-player-co-op-prototype).
+host authority before forwarding updates. Rooms, password hashes, resume credentials and a bounded replay journal remain
+in memory. Unexpected co-op disconnects pause the party and reserve the seat
+for 60 seconds. Automatic same-tab reconnection restores the world before
+continuing; an intentional leave, expired reservation or server restart ends
+the run. Town chat rooms retain their existing disconnect behavior.
+See [this fork's setup](../../docs/railway-fork.md#private-co-op-prototype).
 
 The existing Supabase connection continues to carry plaza movement, general chat
 and encrypted whispers. This small service enforces player-created room
