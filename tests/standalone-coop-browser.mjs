@@ -125,8 +125,11 @@ try {
   checked('a guest kill reaches the host simulation');
   await host.page.screenshot({path:fileURLToPath(new URL('desktop-battle.png',output))});
   await guest.page.screenshot({path:fileURLToPath(new URL('mobile-battle.png',output))});
+  for(const person of [host,guest])await person.page.evaluate(()=>{window.__coopTest.world().pendingLevelUps=1;});
   await host.page.evaluate(() => window.__coopTest.world().events.onGameOver(false));
   await guest.page.waitForFunction(() => window.__coopTest.world()?.state==='over',null,{timeout:15000});
+  for(const person of [host,guest])await person.page.waitForFunction(()=>{const g=window.__coopTest.world();return g.coop.over&&g.state==='over';},null,{timeout:15000});
+  checked('a finished co-op battle stays ended while card choices are pending');
   for (const person of [host,guest]) {
     await person.page.locator('#btn-restart').click();
     await person.page.locator('#lobby-ui:not(.hidden)').waitFor({timeout:30000});
