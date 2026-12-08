@@ -4,7 +4,7 @@ export function standaloneCoopTownTransport(session) {
       this.session=session;this.lobby=1;const peers=new Set();
       const label=()=>{const el=globalThis.document?.getElementById('lobby-online');if(el){el.textContent=`Co-op party · ${peers.size+1} players`;el.onclick=()=>session.showParty?.();}};
       const next={...handlers,welcome:(id,members,gm)=>{peers.clear();for(const m of members)peers.add(m.id);handlers.welcome(id,members,gm);label();},status:(state)=>{handlers.status(state);if(state==='online')label();},join:member=>{peers.add(member.id);handlers.join(member);label();},leave:id=>{peers.delete(id);handlers.leave(id);label();}};
-      session.attachTown(hello,next);queueMicrotask(()=>{session.townLobby?.chat?.setParty(true);const friends=globalThis.document?.getElementById('lobby-friends');if(friends)friends.hidden=true;label();});
+      session.attachTown(hello,next);queueMicrotask(()=>{const chat=session.townLobby?.chat;chat?.setParty(true);this.input=chat?.input;this.key=event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();event.stopPropagation();chat.form.requestSubmit();}};this.input?.addEventListener('keydown',this.key);const friends=globalThis.document?.getElementById('lobby-friends');if(friends)friends.hidden=true;label();});
     }
     get online(){return this.session.online;}
     send(value){
@@ -16,6 +16,6 @@ export function standaloneCoopTownTransport(session) {
     }
     switchLobby(){this.session.showParty?.();}
     solo(){this.session.close();}
-    close(){this.session.detachTown();}
+    close(){this.input?.removeEventListener('keydown',this.key);this.session.detachTown();}
   };
 }

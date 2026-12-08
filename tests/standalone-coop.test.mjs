@@ -277,3 +277,16 @@ test('returning after a battle preserves the party and allows another map with f
   host.session.sendData({k:'me',x:10,y:20,f:0,hp:10,mhp:10});await until(()=>guest.data.some(packet=>packet.data.k==='me'));
   assert.equal(host.session.room.stage,'payon');
 });
+
+
+test('completed parties do not queue further battle ticks while players review their results',async t=>{
+  const f=await fixture(t),host=await f.player('create','Host'),guest=await f.player('join','Guest',host.session.room.code);
+  await until(()=>host.session.members.length===2);host.session.start();await until(()=>host.starts===1&&guest.starts===1);
+  await Promise.all([host.enter(),guest.enter()]);await until(()=>host.welcome&&guest.welcome);
+  host.session.sendData({k:'over',win:false});await until(()=>host.session.room.phase==='finished'&&guest.session.room.phase==='finished');
+  for(let i=0;i<600;i++)for(const peer of [host,guest])assert.equal(peer.session.sendData({k:'me',x:0,y:0,f:0,hp:100,mhp:100}),false);
+  assert.equal(host.session.closed,false);assert.equal(guest.session.closed,false);
+  host.session.detach();guest.session.detach();await until(()=>host.session.room.phase==='waiting'&&guest.session.room.phase==='waiting');
+  host.session.start('payon');await until(()=>host.starts===2&&guest.starts===2);
+  assert.equal(host.session.room.stage,'payon');assert.equal(host.session.closed,false);
+});

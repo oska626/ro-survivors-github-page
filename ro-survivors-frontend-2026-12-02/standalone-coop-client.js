@@ -110,7 +110,7 @@ export function connectStandaloneCoop({ url, mode, code = '', password, name, lo
     detachTown(){send({t:'townExit'});townHandlers=null;townHello=null;},
     sendTown(value){if(value.place)townPlace=value.place;return send({...value,place:townPlace});},
     sendData(data){
-      if(!entered||closed)return false;
+      if(!entered||closed||room?.phase==='finished')return false;
       if(version===1)return send({t:'run',d:data});
       const packet={t:'run',seq:++outSeq,d:data},bytes=JSON.stringify(packet).length;
       pending.set(packet.seq,packet);outBytes+=bytes;
